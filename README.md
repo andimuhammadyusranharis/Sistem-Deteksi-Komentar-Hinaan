@@ -34,11 +34,7 @@ PROJEK_UAS/
 │   └── visualisasi.html        # Halaman visualisasi alur & simulasi perhitungan JST
 ├── static/
 │   └── css/
-│       └── style.css           # Desain tampilan antarmuka (CSS)
-├── docs/
-│   ├── Mini Proposal.md        # Dokumen Mini Proposal proyek
-│   ├── MOCKUP_KELOMPOK1.pdf    # Desain mockup tampilan aplikasi
-│   └── Tugas Project Kecerdasan Buatan 2026.pdf
+│       └── style.css           # Desain tampilan antarmuka (CSS) 
 └── x_comment_scraper/
     ├── buat_berkas_label.py    # Skrip pembuat berkas Excel pelabelan tanpa identitas penulis
     ├── pelabelan_komentar.xlsx # Lembar kerja pelabelan 100 komentar uji tambahan (tanpa username)
