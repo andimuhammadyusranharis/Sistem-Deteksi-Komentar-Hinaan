@@ -1,5 +1,6 @@
 import re
 import joblib
+import numpy as np
 from flask import Flask, render_template, request
 from train_jst import bersihkan_teks
 
@@ -84,6 +85,130 @@ def analisis_komentar(teks_asli):
     }
 
 
+# Fungsi untuk membedah langkah demi langkah perhitungan JST (untuk halaman Visualisasi)
+def simulasi_jst(teks_asli):
+    # Tahap 1: Praproses teks secara bertahap agar perubahannya terlihat jelas
+    teks_kecil = str(teks_asli).lower()
+    teks_tanpa_penanda = re.sub(r"\b(user|url|rt)\b", " ", teks_kecil)
+    teks_tanpa_ulang = re.sub(r"(.)\1{2,}", r"\1", teks_tanpa_penanda)
+    teks_huruf_angka = " ".join(re.sub(r"[^a-z0-9\s]", " ", teks_tanpa_ulang).split())
+
+    kata_awal = teks_huruf_angka.split()
+    perubahan_alay = []
+    kata_baku = []
+    for k in kata_awal:
+        baku = kamus_alay.get(k, k)
+        kata_baku.append(baku)
+        if baku != k and (k, baku) not in perubahan_alay:
+            perubahan_alay.append((k, baku))
+
+    teks_bersih = " ".join(kata_baku)
+
+    # Tahap 2: Ekstraksi fitur TF-IDF (3.000 neuron masukan)
+    vektor = tfidf.transform([teks_bersih])
+    nama_fitur = tfidf.get_feature_names_out()
+    indeks_aktif = vektor.nonzero()[1]
+
+    fitur_aktif = []
+    for idx in indeks_aktif:
+        fitur_aktif.append({
+            "indeks": int(idx) + 1,
+            "kata": str(nama_fitur[idx]),
+            "nilai": float(vektor[0, idx]),
+            "nilai_teks": f"{float(vektor[0, idx]):.4f}".replace(".", ","),
+            "persen": round(float(vektor[0, idx]) * 100, 1),
+        })
+    fitur_aktif.sort(key=lambda x: x["nilai"], reverse=True)
+
+    kata_bersih_unik = list(dict.fromkeys(teks_bersih.split()))
+    kata_dikenal_set = set(tfidf.vocabulary_.keys())
+    kata_tidak_dikenal = []
+    for k in kata_bersih_unik:
+        if k not in kata_dikenal_set:
+            kata_tidak_dikenal.append(k)
+
+    # Tahap 3: Perhitungan maju (Forward Pass) di dalam JST
+    # Rumus Hidden Layer: h = sigmoid(X * W1 + b1)
+    z_hidden = vektor.dot(jst.coefs_[0])[0] + jst.intercepts_[0]
+    aktivasi_hidden = 1.0 / (1.0 + np.exp(-z_hidden))
+
+    neuron_hidden = []
+    for i in range(len(aktivasi_hidden)):
+        bobot_out = float(jst.coefs_[1][i, 0])
+        nilai_h = float(aktivasi_hidden[i])
+        neuron_hidden.append({
+            "nomor": i + 1,
+            "z_teks": f"{float(z_hidden[i]):+.2f}".replace(".", ","),
+            "nilai": nilai_h,
+            "nilai_teks": f"{nilai_h:.2f}".replace(".", ","),
+            "bobot_out": bobot_out,
+            "bobot_out_teks": f"{bobot_out:+.2f}".replace(".", ","),
+            "arah_menghina": bobot_out > 0,
+            "y_pos": 56 + i * 23,
+            "cy": 65.5 + i * 23,
+        })
+
+    # Rumus Output Layer: skor = sigmoid(h * W2 + b2)
+    z_output = float(np.dot(aktivasi_hidden, jst.coefs_[1][:, 0]) + jst.intercepts_[1][0])
+    skor_menghina = float(1.0 / (1.0 + np.exp(-z_output)))
+    apakah_menghina = skor_menghina >= 0.50
+
+    # Siapkan maksimal 5 fitur aktif teratas untuk digambar pada diagram SVG
+    fitur_svg = []
+    for idx_urut, item in enumerate(fitur_aktif[:5]):
+        y_box = 70 + idx_urut * 54
+        fitur_svg.append({
+            **item,
+            "y_box": y_box,
+            "cy": y_box + 18,
+        })
+
+    # Tahap 4: Uji penghapusan kata satu per satu (Word Occlusion) & cek abusive.csv
+    kata_semua = re.findall(r"[a-z0-9]+", teks_asli.lower()) + teks_bersih.split()
+    kata_kasar = list(dict.fromkeys([k for k in kata_semua if k in daftar_kasar]))
+
+    daftar_occlusion = []
+    kata_terbesar = None
+    selisih_terbesar = 0.0
+    semua_kata_bersih = teks_bersih.split()
+
+    for k in kata_bersih_unik:
+        sisa = [w for w in semua_kata_bersih if w != k]
+        skor_tanpa = float(jst.predict_proba(tfidf.transform([" ".join(sisa)]))[0][1])
+        selisih = skor_menghina - skor_tanpa
+        if selisih > selisih_terbesar:
+            selisih_terbesar = selisih
+            kata_terbesar = k
+        daftar_occlusion.append({
+            "kata": k,
+            "skor_tanpa_teks": f"{skor_tanpa:.2f}".replace(".", ","),
+            "selisih": selisih,
+            "selisih_teks": f"{selisih:+.2f}".replace(".", ","),
+        })
+
+    return {
+        "teks_asli": teks_asli,
+        "teks_huruf_angka": teks_huruf_angka,
+        "perubahan_alay": perubahan_alay,
+        "teks_bersih": teks_bersih,
+        "fitur_aktif": fitur_aktif,
+        "fitur_svg": fitur_svg,
+        "jumlah_aktif": len(fitur_aktif),
+        "jumlah_nol": 3000 - len(fitur_aktif),
+        "kata_tidak_dikenal": kata_tidak_dikenal,
+        "neuron_hidden": neuron_hidden,
+        "z_output_teks": f"{z_output:+.2f}".replace(".", ","),
+        "bias_output_teks": f"{float(jst.intercepts_[1][0]):+.2f}".replace(".", ","),
+        "skor_teks": f"{skor_menghina:.2f}".replace(".", ","),
+        "persen_bar": round(skor_menghina * 100, 1),
+        "menghina": apakah_menghina,
+        "segmen": "Menghina" if apakah_menghina else "Bukan Menghina",
+        "kata_kasar": kata_kasar,
+        "daftar_occlusion": daftar_occlusion,
+        "kata_terbesar": kata_terbesar if selisih_terbesar > 0.02 else None,
+    }
+
+
 @app.route("/", methods=["GET", "POST"])
 def beranda():
     komentar = ""
@@ -102,6 +227,30 @@ def beranda():
         pesan_error=pesan_error,
         hasil=hasil,
         info=info_evaluasi,
+    )
+
+
+@app.route("/visualisasi", methods=["GET", "POST"])
+def visualisasi():
+    contoh_default = "@kompascom Menteri itu goblokkk dan ga berguna!!"
+    komentar = contoh_default
+    pesan_error = None
+
+    if request.method == "POST":
+        komentar = request.form.get("komentar", "")
+        pesan_error = validasi_masukan(komentar)
+
+    # Jika masukan valid gunakan komentar pengguna, jika tidak tampilkan contoh default di diagram
+    teks_disimulasikan = komentar if not pesan_error else contoh_default
+    sim = simulasi_jst(teks_disimulasikan)
+
+    return render_template(
+        "visualisasi.html",
+        komentar=komentar,
+        pesan_error=pesan_error,
+        sim=sim,
+        info=info_evaluasi,
+        jumlah_iterasi=int(getattr(jst, "n_iter_", 41)),
     )
 
 

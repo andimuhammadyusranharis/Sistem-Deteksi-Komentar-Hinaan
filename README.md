@@ -1,7 +1,7 @@
-# Sistem Deteksi Komentar Hinaan Menggunakan Jaringan Syaraf Tiruan
+# SIDIK — Sistem Deteksi Komentar Hinaan Menggunakan Jaringan Syaraf Tiruan
 
 Proyek Akhir Mata Kuliah **Kecerdasan Buatan (2026)**.  
-Aplikasi web sederhana berbasis **Python Flask** dan **Jaringan Syaraf Tiruan (Multi-Layer Perceptron)** untuk mendeteksi apakah sebuah komentar berbahasa Indonesia termasuk ke dalam kelas **Menghina** atau **Bukan Menghina**.
+**SIDIK** (**SI**stem **D**eteks**I** **K**omentar Hinaan) adalah aplikasi web sederhana berbasis **Python Flask** dan **Jaringan Syaraf Tiruan (Multi-Layer Perceptron)** untuk mendeteksi apakah sebuah komentar berbahasa Indonesia termasuk ke dalam kelas **Menghina** atau **Bukan Menghina**.
 
 ---
 
@@ -13,6 +13,7 @@ Aplikasi web sederhana berbasis **Python Flask** dan **Jaringan Syaraf Tiruan (M
    - **Kata terdeteksi:** Mencocokkan kata pada komentar dengan daftar kata kasar (`abusive.csv`).
    - **Pengaruh terbesar:** Menampilkan kata yang paling memengaruhi kenaikan skor JST pada komentar tersebut (menggunakan metode *word occlusion*, yaitu menghitung selisih penurunan skor saat kata tersebut dihapus).
 4. **Ringkasan Evaluasi Model:** Menampilkan jumlah data bersih, akurasi pada data uji, perbandingan dengan *baseline*, matriks evaluasi (*confusion matrix*), dan arsitektur model.
+5. **Visualisasi Cara Kerja JST (`/visualisasi`):** Halaman interaktif yang menggambarkan alur sistem dan mensimulasikan perhitungan nyata model mulai dari praproses teks, fitur aktif TF-IDF, nilai 16 neuron *hidden layer*, hingga skor akhir dan *word occlusion*.
 
 ---
 
@@ -20,7 +21,7 @@ Aplikasi web sederhana berbasis **Python Flask** dan **Jaringan Syaraf Tiruan (M
 
 ```text
 PROJEK_UAS/
-├── app.py                      # Aplikasi utama web Flask (validasi, prediksi, penjelasan hasil)
+├── app.py                      # Aplikasi utama web Flask (validasi, prediksi, penjelasan hasil, visualisasi)
 ├── train_jst.py                # Skrip praproses data, pelatihan JST, evaluasi, dan penyimpanan model
 ├── model_jst.joblib            # Berkas model JST, TF-IDF, kamus, dan metrik hasil pelatihan
 ├── re_dataset.csv              # Dataset publik Ibrohim & Budi (2019) - 13.169 tweet
@@ -29,7 +30,8 @@ PROJEK_UAS/
 ├── requirements.txt            # Daftar pustaka Python yang dibutuhkan
 ├── .gitignore                  # Pengaturan berkas yang diabaikan oleh Git
 ├── templates/
-│   └── index.html              # Halaman antarmuka pengguna (HTML + Jinja2)
+│   ├── index.html              # Halaman utama pemeriksaan komentar (HTML + Jinja2)
+│   └── visualisasi.html        # Halaman visualisasi alur & simulasi perhitungan JST
 ├── static/
 │   └── css/
 │       └── style.css           # Desain tampilan antarmuka (CSS)

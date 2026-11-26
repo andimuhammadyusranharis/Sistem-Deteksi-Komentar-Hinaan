@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIDIK — Visualisasi Cara Kerja JST</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+    <div class="header-bar">
+        <div class="header-inner">
+            <span><strong>SIDIK</strong> &mdash; Sistem Deteksi Komentar Hinaan</span>
+            <nav class="nav-links">
+                <a href="/" class="nav-link">Periksa Komentar</a>
+                <a href="/visualisasi" class="nav-link active">Visualisasi Cara Kerja</a>
+            </nav>
+        </div>
+    </div>
+
+    <div class="container">
+        <h1>Visualisasi Cara Kerja Sistem &amp; JST</h1>
+        <div class="subtitle">
+            Halaman ini memperlihatkan secara transparan bagaimana komentar teks diubah menjadi angka dan dihitung oleh Jaringan Syaraf Tiruan (JST).
+        </div>
+
+        <!-- BAGIAN 1: DIAGRAM ALIR DUA TAHAP SISTEM -->
+        <div class="card">
+            <div class="step-title" style="margin-bottom: 12px;">Gambaran Umum Alur Sistem</div>
+
+            <div class="flow-group-title">1. Alur Pelatihan Model (train_jst.py &mdash; dilakukan satu kali)</div>
+            <div class="flow-track">
+                <div class="flow-node">Dataset Awal<br><span class="box-note">{{ "{:,}".format(info.data_awal).replace(",", ".") }} tweet</span></div>
+                <span class="flow-arrow">&rarr;</span>
+                <div class="flow-node">Label Biner<br><span class="box-note">Abusive=1 / HS=1</span></div>
+                <span class="flow-arrow">&rarr;</span>
+                <div class="flow-node">Praproses &amp; Hapus Kembar<br><span class="box-note">{{ "{:,}".format(info.data_bersih).replace(",", ".") }} bersih</span></div>
+                <span class="flow-arrow">&rarr;</span>
+                <div class="flow-node">Bagi Data<br><span class="box-note">80% Latih / 20% Uji</span></div>
+                <span class="flow-arrow">&rarr;</span>
+                <div class="flow-node flow-node-ai">TF-IDF<br><span class="box-note">3.000 kata</span></div>
+                <span class="flow-arrow">&rarr;</span>
+                <div class="flow-node flow-node-ai">Latih JST<br><span class="box-note">Backpropagation</span></div>
+                <span class="flow-arrow">&rarr;</span>
+                <div class="flow-node flow-node-out">Simpan Model<br><span class="box-note">model_jst.joblib</span></div>
+            </div>
+
+            <div class="flow-group-title">2. Alur Penggunaan Aplikasi (app.py &mdash; saat pengguna memeriksa komentar)</div>
+            <div class="flow-track" style="margin-bottom: 0;">
+                <div class="flow-node">Input Komentar</div>
+                <span class="flow-arrow">&rarr;</span>
+                <div class="flow-node">Validasi<br><span class="box-note">&ge; 3 kata &amp; huruf</span></div>
+                <span class="flow-arrow">&rarr;</span>
+                <div class="flow-node">Praproses &amp; Kamus Alay</div>
+                <span class="flow-arrow">&rarr;</span>
+                <div class="flow-node flow-node-ai">Vektor TF-IDF<br><span class="box-note">3.000 angka</span></div>
+                <span class="flow-arrow">&rarr;</span>
+                <div class="flow-node flow-node-ai">Hitung Skor JST<br><span class="box-note">16 hidden &rarr; 1 output</span></div>
+                <span class="flow-arrow">&rarr;</span>
+                <div class="flow-node flow-node-out">Keputusan (&ge; 0,50)<br><span class="box-note">+ Penjelasan Kata</span></div>
+            </div>
+        </div>
+
+        <hr class="section-divider">
+
+        <!-- BAGIAN 2: SIMULASI INTERAKTIF DENGAN MODEL ASLI -->
+        <h2>Simulasi Perhitungan JST Langkah demi Langkah</h2>
+        <div class="subtitle">
+            Pilih contoh kalimat atau ketik komentar sendiri untuk melihat angka nyata yang mengalir di dalam model <code>model_jst.joblib</code>.
+        </div>
+
+        <div class="card">
+            <div class="box-label" style="margin-bottom: 8px;">Klik contoh cepat:</div>
+            <div class="preset-row">
+                <button type="button" class="btn-preset"
+                    onclick="isiContoh('@kompascom Menteri itu goblokkk dan ga berguna!!')">
+                    Contoh 1: Komentar Menghina + Kata Gaul
+                </button>
+                <button type="button" class="btn-preset"
+                    onclick="isiContoh('Anggaran naik terus tapi hasilnya blm terlihat di masyarakat')">
+                    Contoh 2: Kritik Bukan Menghina
+                </button>
+                <button type="button" class="btn-preset"
+                    onclick="isiContoh('Dasar pejabat tolol cuma bisa bikin susah rakyat kecil')">
+                    Contoh 3: Umpatan Kasar
+                </button>
+            </div>
+
+            <form method="POST" action="/visualisasi" id="form-simulasi">
+                <label class="form-label" for="komentar">Komentar yang disimulasikan</label>
+                <textarea id="komentar" name="komentar" maxlength="500" style="min-height: 76px;">{{ komentar }}</textarea>
+                <div class="btn-row" style="margin-top: 12px;">
+                    <button type="submit" class="btn btn-submit">Lihat Proses di Dalam JST</button>
+                </div>
+            </form>
+        </div>
+
+        {% if pesan_error %}
+        <div class="error-box">
+            <strong>Masukan tidak valid:</strong> {{ pesan_error }} (Menampilkan simulasi contoh bawaan di bawah ini).
+        </div>
+        {% endif %}
+
+        <!-- LANGKAH 1: PRAPROSES TEKS -->
+        <div class="card">
+            <div class="step-header">
+                <span class="step-num">Tahap 1</span>
+                <span class="step-title">Praproses &amp; Pembakuan Teks (<code>bersihkan_teks</code>)</span>
+            </div>
+            <div class="box-note" style="margin-bottom: 12px;">
+                Menyamakan bentuk kata agar variasi huruf besar, tanda baca, huruf berulang, atau singkatan gaul tidak membingungkan model.
+            </div>
+
+            <div class="code-stage">
+                <div class="code-stage-label">1A. Teks Asli Masukan Pengguna</div>
+                <div class="code-mono">{{ sim.teks_asli }}</div>
+            </div>
+
+            <div class="code-stage">
+                <div class="code-stage-label">1B. Huruf Kecil + Hapus USER/URL/Simbol + Kurangi Huruf Berulang (&ge;3)</div>
+                <div class="code-mono">{{ sim.teks_huruf_angka }}</div>
+            </div>
+
+            <div class="code-stage" style="margin-bottom: 0;">
+                <div class="code-stage-label">1C. Hasil Akhir Pembakuan Kata Gaul (<code>new_kamusalay.csv</code>)</div>
+                <div class="code-mono"><strong>{{ sim.teks_bersih }}</strong></div>
+                {% if sim.perubahan_alay %}
+                <div class="chip-list">
+                    {% for asal, baku in sim.perubahan_alay %}
+                    <span class="chip">{{ asal }} &rarr; {{ baku }}</span>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="box-note" style="margin-top: 4px;">Tidak ada kata gaul yang perlu diubah pada kalimat ini.</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- LANGKAH 2: EKSTRAKSI FITUR TF-IDF -->
+        <div class="card">
+            <div class="step-header">
+                <span class="step-num">Tahap 2</span>
+                <span class="step-title">Mengubah Teks Menjadi 3.000 Angka (<code>TF-IDF</code>)</span>
+            </div>
+            <div class="box-note" style="margin-bottom: 10px;">
+                JST hanya bisa menghitung angka. Dari <strong>3.000 neuron masukan</strong>, hanya kata yang muncul di komentar dan terdaftar di kamus TF-IDF yang bernilai lebih dari nol (aktif):
+                tercatat <strong>{{ sim.jumlah_aktif }} neuron aktif</strong> dan <strong>{{ "{:,}".format(sim.jumlah_nol).replace(",", ".") }} neuron bernilai 0</strong>.
+            </div>
+
+            {% if sim.fitur_aktif %}
+            <table class="simple-table">
+                <thead>
+                    <tr>
+                        <th>Nomor Neuron Input</th>
+                        <th>Kata pada Kamus TF-IDF</th>
+                        <th>Nilai TF-IDF</th>
+                        <th>Visual Bobot</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in sim.fitur_aktif %}
+                    <tr>
+                        <td>Neuron #{{ f.indeks }}</td>
+                        <td><strong>{{ f.kata }}</strong></td>
+                        <td class="code-mono">{{ f.nilai_teks }}</td>
+                        <td>
+                            <div class="tfidf-mini-track">
+                                <div class="tfidf-mini-bar" style="width: {{ f.persen }}%;"></div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div class="error-box" style="margin-bottom: 0;">
+                Tidak ada satu pun kata dari komentar ini yang masuk dalam 3.000 kosakata TF-IDF (seluruh 3.000 neuron masukan bernilai 0).
+            </div>
+            {% endif %}
+
+            {% if sim.kata_tidak_dikenal %}
+            <div style="margin-top: 12px;">
+                <span class="box-note">Kata yang diabaikan karena di luar 3.000 fitur TF-IDF: </span>
+                {% for k in sim.kata_tidak_dikenal %}
+                <span class="chip chip-warn">{{ k }}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- LANGKAH 3: VISUALISASI JARINGAN SYARAF TIRUAN -->
+        <div class="card">
+            <div class="step-header">
+                <span class="step-num">Tahap 3</span>
+                <span class="step-title">Arsitektur &amp; Perhitungan Jaringan Syaraf Tiruan (3.000 &rarr; 16 &rarr; 1)</span>
+            </div>
+            <div class="box-note">
+                Nilai TF-IDF dikirim ke <strong>16 neuron Hidden Layer</strong> (masing-masing memakai fungsi aktivasi Sigmoid), lalu digabungkan menuju <strong>1 neuron Output</strong> untuk menghasilkan skor akhir.
+            </div>
+
+            <!-- DIAGRAM SVG JARINGAN SYARAF TIRUAN -->
+            <div class="nn-svg-wrap">
+                <svg viewBox="0 0 760 445" width="100%" style="min-width: 660px; display: block;">
+                    <!-- Judul Kolom Lapisan -->
+                    <text x="110" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Input Layer</text>
+                    <text x="110" y="37" text-anchor="middle" font-size="10.5" fill="#64748b">3.000 Neuron TF-IDF</text>
+
+                    <text x="390" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Hidden Layer</text>
+                    <text x="390" y="37" text-anchor="middle" font-size="10.5" fill="#64748b">16 Neuron (Sigmoid)</text>
+
+                    <text x="650" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Output Layer</text>
+                    <text x="650" y="37" text-anchor="middle" font-size="10.5" fill="#64748b">1 Neuron Sigmoid</text>
+
+                    <!-- Garis Koneksi: Input Aktif -> 16 Hidden Neuron -->
+                    {% for f in sim.fitur_svg %}
+                        {% for h in sim.neuron_hidden %}
+                        <line x1="195" y1="{{ f.cy }}" x2="344" y2="{{ h.cy }}"
+                              stroke="#93c5fd" stroke-width="1.1" opacity="0.55" />
+                        {% endfor %}
+                    {% endfor %}
+
+                    <!-- Garis Koneksi: Sisa Neuron Nol -> Hidden Neuron (putus-putus samar) -->
+                    {% for h in sim.neuron_hidden %}
+                        {% if h.nomor in [1, 6, 11, 16] %}
+                        <line x1="195" y1="376" x2="344" y2="{{ h.cy }}"
+                              stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+                        {% endif %}
+                    {% endfor %}
+
+                    <!-- Garis Koneksi: 16 Hidden Neuron -> 1 Output Neuron -->
+                    {% for h in sim.neuron_hidden %}
+                    <line x1="436" y1="{{ h.cy }}" x2="572" y2="228"
+                          stroke="{% if h.arah_menghina %}#fca5a5{% else %}#86efac{% endif %}"
+                          stroke-width="1.5" opacity="0.85" />
+                    {% endfor %}
+
+                    <!-- Kotak-kotak Neuron Input Aktif (Maks 5 Kata Teratas) -->
+                    {% if sim.fitur_svg %}
+                        {% for f in sim.fitur_svg %}
+                        <rect x="25" y="{{ f.y_box }}" width="170" height="36" rx="8"
+                              fill="#eff6ff" stroke="#60a5fa" stroke-width="1.3" />
+                        <text x="35" y="{{ f.y_box + 15 }}" font-size="11.5" font-weight="700" fill="#1e3a8a">{{ f.kata[:14] }}</text>
+                        <text x="35" y="{{ f.y_box + 29 }}" font-size="9.5" fill="#64748b">Neuron #{{ f.indeks }}</text>
+                        <text x="185" y="{{ f.y_box + 22 }}" text-anchor="end" font-size="11" font-weight="700" fill="#1d4ed8">{{ f.nilai_teks }}</text>
+                        {% endfor %}
+                    {% else %}
+                        <rect x="25" y="180" width="170" height="40" rx="8"
+                              fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
+                        <text x="110" y="204" text-anchor="middle" font-size="11" fill="#64748b">Tidak ada kata aktif</text>
+                    {% endif %}
+
+                    <!-- Kotak Ringkasan Neuron Bernilai 0 -->
+                    <rect x="25" y="358" width="170" height="36" rx="8"
+                          fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4,3" stroke-width="1.2" />
+                    <text x="110" y="380" text-anchor="middle" font-size="10.5" fill="#64748b">
+                        {{ "{:,}".format(sim.jumlah_nol).replace(",", ".") }} neuron lain = 0,0000
+                    </text>
+
+                    <!-- 16 Neuron Hidden Layer -->
+                    {% for h in sim.neuron_hidden %}
+                    <rect x="344" y="{{ h.y_pos }}" width="92" height="19" rx="9.5"
+                          fill="{% if h.nilai >= 0.50 %}#dbeafe{% else %}#f1f5f9{% endif %}"
+                          stroke="{% if h.nilai >= 0.50 %}#3b82f6{% else %}#cbd5e1{% endif %}"
+                          stroke-width="1.2" />
+                    <text x="390" y="{{ h.y_pos + 13 }}" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">
+                        H{{ h.nomor }}: {{ h.nilai_teks }}
+                    </text>
+                    {% endfor %}
+
+                    <!-- 1 Neuron Output Layer & Keputusan -->
+                    <rect x="572" y="162" width="164" height="132" rx="12"
+                          fill="{% if sim.menghina %}#fef2f2{% else %}#f0fdf4{% endif %}"
+                          stroke="{% if sim.menghina %}#f87171{% else %}#4ade80{% endif %}"
+                          stroke-width="1.8" />
+                    <text x="654" y="184" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">
+                        z = {{ sim.z_output_teks }} &rarr; Sigmoid(z)
+                    </text>
+                    <text x="654" y="220" text-anchor="middle" font-size="28" font-weight="800" fill="#0f172a">
+                        {{ sim.skor_teks }}
+                    </text>
+                    <text x="654" y="242" text-anchor="middle" font-size="10.5" fill="#64748b">
+                        Ambang batas: 0,50
+                    </text>
+                    <text x="654" y="272" text-anchor="middle" font-size="13.5" font-weight="800"
+                          fill="{% if sim.menghina %}#b91c1c{% else %}#15803d{% endif %}">
+                        {{ sim.segmen | upper }}
+                    </text>
+
+                    <!-- Legenda Garis di Bawah SVG -->
+                    <line x1="30" y1="432" x2="54" y2="432" stroke="#93c5fd" stroke-width="2.5" />
+                    <text x="60" y="436" font-size="10.5" fill="#475569">Sinyal TF-IDF aktif</text>
+
+                    <line x1="205" y1="432" x2="229" y2="432" stroke="#fca5a5" stroke-width="2.5" />
+                    <text x="235" y="436" font-size="10.5" fill="#475569">Bobot pendorong Menghina (+)</text>
+
+                    <line x1="430" y1="432" x2="454" y2="432" stroke="#86efac" stroke-width="2.5" />
+                    <text x="460" y="436" font-size="10.5" fill="#475569">Bobot pendorong Bukan Menghina (&minus;)</text>
+                </svg>
+            </div>
+
+            <div class="formula-box">
+                <strong>Rumus yang dihitung tiap neuron:</strong><br>
+                1. Penjumlahan berbobot: <code>z = &Sigma;(input &times; bobot) + bias</code><br>
+                2. Fungsi aktivasi Sigmoid: <code>&sigma;(z) = 1 / (1 + e<sup>&minus;z</sup>)</code> &mdash; mengubah nilai <code>z</code> menjadi rentang <strong>0,00 sampai 1,00</strong>. Jika skor akhir &ge; 0,50 maka diklasifikasikan <strong>Menghina</strong>.
+            </div>
+        </div>
+
+        <!-- LANGKAH 4: PENJELASAN HASIL (WORD OCCLUSION) -->
+        <div class="card">
+            <div class="step-header">
+                <span class="step-num">Tahap 4</span>
+                <span class="step-title">Cara Kerja Penjelasan Hasil (<em>Word Occlusion</em> &amp; Kamus Kasar)</span>
+            </div>
+            <div class="box-note" style="margin-bottom: 10px;">
+                Untuk mengetahui kata mana yang paling memengaruhi keputusan JST, aplikasi mencoba <strong>menghapus satu kata secara bergantian</strong> lalu menghitung ulang skornya. Kata yang ketika dihapus paling menurunkan skor adalah pendorong utama prediksi hinaan.
+            </div>
+
+            {% if sim.daftar_occlusion %}
+            <table class="simple-table">
+                <thead>
+                    <tr>
+                        <th>Kata yang Diuji (Dihapus)</th>
+                        <th>Skor Awal</th>
+                        <th>Skor Jika Kata Dihapus</th>
+                        <th>Selisih Pengaruh</th>
+                        <th>Keterangan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in sim.daftar_occlusion %}
+                    <tr>
+                        <td><strong>{{ item.kata }}</strong></td>
+                        <td class="code-mono">{{ sim.skor_teks }}</td>
+                        <td class="code-mono">{{ item.skor_tanpa_teks }}</td>
+                        <td class="code-mono">
+                            <strong class="{% if item.selisih > 0.05 %}text-menghina{% elif item.selisih < -0.05 %}text-bukan{% endif %}">
+                                {{ item.selisih_teks }}
+                            </strong>
+                        </td>
+                        <td>
+                            {% if sim.kata_terbesar == item.kata %}
+                            <span class="badge badge-menghina">Pengaruh Terbesar</span>
+                            {% endif %}
+                            {% if item.kata in sim.kata_kasar %}
+                            <span class="chip" style="font-size: 11px;">Ada di abusive.csv</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+        </div>
+
+        <hr class="section-divider">
+
+        <!-- BAGIAN 3: CARA JST BELAJAR (BACKPROPAGATION) -->
+        <h2>Bagaimana JST Mempelajari Bobot? (Backpropagation)</h2>
+        <div class="subtitle">
+            Ringkasan proses yang terjadi di dalam berkas <code>train_jst.py</code> saat melatih model pada 80% data latih.
+        </div>
+
+        <div class="grid-2">
+            <div class="card" style="margin-bottom: 0;">
+                <div class="arch-item" style="margin-top: 0;">
+                    <div class="arch-badge">01</div>
+                    <div>
+                        <div class="arch-title">Perhitungan Maju (Forward Pass)</div>
+                        <div class="arch-sub">Pada awal pelatihan, bobot jaringan diisi angka acak. Komentar data latih dimasukkan dari Input &rarr; Hidden &rarr; Output untuk menghasilkan tebakan skor awal.</div>
+                    </div>
+                </div>
+                <div class="arch-item">
+                    <div class="arch-badge">02</div>
+                    <div>
+                        <div class="arch-title">Hitung Selisih Kesalahan (Loss)</div>
+                        <div class="arch-sub">Sistem membandingkan tebakan skor JST dengan kunci jawaban asli di dataset (<code>1</code> = Menghina, <code>0</code> = Bukan Menghina).</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-bottom: 0;">
+                <div class="arch-item" style="margin-top: 0;">
+                    <div class="arch-badge">03</div>
+                    <div>
+                        <div class="arch-title">Rambat Balik (Backpropagation)</div>
+                        <div class="arch-sub">Nilai kesalahan dikirim mundur dari lapisan Output ke Hidden lalu ke Input untuk menggeser sedikit demi sedikit ribuan bobot koneksi agar kesalahan mengecil.</div>
+                    </div>
+                </div>
+                <div class="arch-item">
+                    <div class="arch-badge">04</div>
+                    <div>
+                        <div class="arch-title">Penghentian Dini (Early Stopping)</div>
+                        <div class="arch-sub">Siklus diulang tiap putaran (maksimal 200 iterasi). Pada model ini, pelatihan otomatis berhenti di <strong>iterasi ke-{{ jumlah_iterasi }}</strong> saat kinerja sudah stabil.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="box-note" style="text-align: center; margin-top: 28px; padding-top: 16px; border-top: 1px solid #e2e8f0;">
+            Kredit Dataset: <strong>Muhammad Okky Ibrohim &amp; Indra Budi (2019)</strong> &mdash;
+            <em>Multi-label Hate Speech and Abusive Language Detection in Indonesian Twitter</em> (ACL 2019, Lisensi CC BY-NC-SA 4.0).
+        </div>
+    </div>
+
+    <script>
+        function isiContoh(teks) {
+            document.getElementById("komentar").value = teks;
+            document.getElementById("form-simulasi").submit();
+        }
+    </script>
+</body>
+</html>
